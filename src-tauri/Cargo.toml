@@ -19,6 +19,11 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[target.'cfg(unix)'.dependencies]
+# 原子替换要保留扩展属性（Finder 标签 / Spotlight 注释 / 第三方工具挂的数据）。
+# Rust 没有 Foundation replaceItemAt 的等价物，只能手工搬。
+xattr = "1"
+
 # 单引擎：预览 SVG 与导出 PDF 走同一个 typst 实例、同一版本、同一字体栈。
 typst = "0.15"
 typst-pdf = "0.15"

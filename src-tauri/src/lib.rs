@@ -1,3 +1,4 @@
+mod file_safety;
 mod render;
 
 use serde::Serialize;
