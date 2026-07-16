@@ -1,0 +1,29 @@
+[package]
+name = "marktype"
+version = "0.1.0"
+description = "Markdown → 体面 PDF。所见即所得、分页不翻车、下载即用、中文优先。"
+authors = ["Marktype contributors"]
+edition = "2021"
+
+[lib]
+name = "marktype_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# 单引擎：预览 SVG 与导出 PDF 走同一个 typst 实例、同一版本、同一字体栈。
+typst = "0.15"
+typst-pdf = "0.15"
+typst-svg = "0.15"
+typst-layout = "0.15"
+typst-as-lib = { version = "0.16", features = ["packages"] }
+# 数学字体（New Computer Modern Math）来自这里。不喂 → 公式全豆腐块 □=□□²。
+typst-assets = { version = "0.15", features = ["fonts"] }

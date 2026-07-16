@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 13px -apple-system, "PingFang SC", system-ui, sans-serif;
+  display: flex; flex-direction: column;
+  color: #1a1a1a; background: #fff;
+}
+header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 12px; border-bottom: 1px solid #e3e6ea; background: #fafbfc;
+}
+header strong { font-size: 14px; }
+#status { color: #6a737d; font-size: 11px; margin-left: auto; }
+button {
+  font: inherit; padding: 4px 12px; border-radius: 5px;
+  border: 1px solid #d0d7de; background: #fff; cursor: pointer;
+}
+button:hover { background: #f3f4f6; }
+button:disabled { opacity: .5; cursor: default; }
+main { flex: 1; display: flex; min-height: 0; }
+#editor { width: 42%; min-width: 280px; border-right: 1px solid #e3e6ea; overflow: auto; }
+.cm-editor { height: 100%; }
+.cm-scroller { font-family: Menlo, ui-monospace, monospace; font-size: 12.5px; }
+/* 预览区：直接放后端推来的 SVG —— 与导出的 PDF 同一引擎、同一次编译产出 */
+#preview { flex: 1; overflow: auto; background: #f0f2f5; padding: 20px; }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#pages svg {
+  background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18);
+  max-width: 100%; height: auto; display: block;
+}
+.err { color: #b91c1c; white-space: pre-wrap; font-family: Menlo, monospace; font-size: 11px; padding: 12px; }
