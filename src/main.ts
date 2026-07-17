@@ -6,6 +6,13 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirro
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 
+/** 主题 = 一套样式配置的取值。前端只把它渲染成下拉框；将来「逐项自定义」
+ *  也只是把这份数据做成可编辑表单，渲染路径不用动。 */
+interface Theme {
+  id: string;
+  name: string;
+}
+
 interface DocStatus {
   path: string | null;
   file_name: string | null;
@@ -47,11 +54,13 @@ const statusEl = document.querySelector<HTMLSpanElement>("#status")!;
 const docEl = document.querySelector<HTMLSpanElement>("#doc")!;
 const dirtyEl = document.querySelector<HTMLSpanElement>("#dirty")!;
 const openBtn = document.querySelector<HTMLButtonElement>("#open")!;
+const themeSel = document.querySelector<HTMLSelectElement>("#theme")!;
 const saveBtn = document.querySelector<HTMLButtonElement>("#save")!;
 const pagesEl = document.querySelector<HTMLDivElement>("#pages")!;
 const exportBtn = document.querySelector<HTMLButtonElement>("#export")!;
 
 let renderToken = 0;
+let themeId = "academic";
 
 function applyStatus(st: DocStatus) {
   docEl.textContent = st.file_name ?? "未打开文件（内容仅在内存中）";
@@ -79,6 +88,7 @@ async function render(md: string) {
   try {
     const res = await invoke<Preview>("render_preview", {
       markdown: md,
+      themeId,
       first: 0,
       count: PAGE_WINDOW,
     });
@@ -128,8 +138,10 @@ exportBtn.addEventListener("click", async () => {
   exportBtn.disabled = true;
   statusEl.textContent = "导出中…";
   try {
+    // 与预览同一主题、同一条编译路径 —— 导出即所见
     const bytes = await invoke<number>("export_pdf", {
       markdown: view.state.doc.toString(),
+      themeId,
       path,
     });
     statusEl.textContent = `已导出 ${(bytes / 1024).toFixed(0)} KB → ${path}`;
@@ -198,5 +210,18 @@ window.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); doSave(); }
 });
 
+async function initThemes() {
+  const themes = await invoke<Theme[]>("list_themes");
+  themeSel.innerHTML = themes
+    .map((t) => `<option value="${t.id}">${t.name}</option>`)
+    .join("");
+  themeSel.value = themeId;
+  themeSel.addEventListener("change", () => {
+    themeId = themeSel.value;
+    render(view.state.doc.toString());
+  });
+}
+
+initThemes();
 pushContent(SAMPLE);
 render(SAMPLE);

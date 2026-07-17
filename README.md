@@ -76,6 +76,16 @@ Markdown ──cmarker──▶ Typst ──▶ 页级预览
 8. **一旦自建菜单，默认编辑菜单就没了** —— webview 里的 ⌘C/⌘V/⌘Z 会全部失效。必须手工把 undo/redo/cut/copy/paste/select_all 补回来。
 9. **不能在退出回调里弹原生对话框**。踩了两次：(a) 回调里直接 `dialog().show()` → 框根本不显示，回调却立刻以 `confirmed=true` 触发 → 「拦截」变成**静默丢弃**，比不拦更糟；(b) 改成开线程 + `blocking_show()` → 框仍不显示，进程被拦住但用户什么也看不到，⌘Q 像是坏了。原因：rfd 要在主线程 present NSAlert，从后台线程调会派发回主线程等待，而主线程此刻正卡在退出流程里。**正解：Rust 只做「拦下 + 发事件」，由 webview 弹确认，用户点了再调 `force_quit`。**
 
+## 主题是数据，不是模板
+
+三个内置主题（学术 / 报告 / 简洁）**不是三份硬编码模板，而是同一套样式配置结构的三组取值**（`src-tauri/src/theme.rs` 的 `Theme`）。配置经 `sys.inputs` 以 JSON 进 Typst，模板里没有任何 `if theme == "academic"` 之类的分支。
+
+这是架构决定，不是实现细节：路线图里「用户可视化逐项自定义所有元素」本质就是给这个结构套一个 UI。做成数据，那一步只需加前端；做成三份模板，那一步就得推倒重来。
+
+**新增样式能力时：加配置字段，不加分支。**
+
+单引擎保证配置只应用一次：`render_svg_pages` 和 `render_pdf` 共用 `compile()` 这一个入口，主题在那里喂进去。不存在「预览应用一遍、导出再应用一遍」而对不上的可能。
+
 ## 体积
 
 当前二进制约 115MB，其中 **58MB 是内置字体**（CJK Regular/Bold 各 24MB + Noto Color Emoji 10MB）。

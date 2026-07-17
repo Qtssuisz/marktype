@@ -20,20 +20,83 @@ use typst_as_lib::file_resolver::FileSystemResolver;
 /// mitex 锁 0.2.7：0.2.5 在 typst 0.15 上直接编译失败（unknown variable: kai，
 /// 错在 mitex 自己的 spec 里）。cmarker 默认**不处理数学**（渲成字面量 $E=mc^2$），
 /// 靠 mitex 补。两个包都从本地 vendor 目录解析，不联网。
-const TEMPLATE: &str = r#"
+// ⚠️ 用 r##"…"## 而不是 r#"…"#：模板里有 rgb("#d0d7de") 这种十六进制色值，
+// 其中的 `"#` 会直接把 r#" 原始字符串闭合掉，报一堆莫名其妙的语法错。
+const TEMPLATE: &str = r##"
 #import "@preview/cmarker:0.1.6"
 #import "@preview/mitex:0.2.7": mitex
 
-#set page(paper: "a4", margin: (top: 2.5cm, bottom: 2.5cm, left: 2.8cm, right: 2.8cm))
-#set text(
-  font: ("New Computer Modern", "Noto Serif SC", "Noto Color Emoji"),
-  lang: "zh",
-  size: 11pt,
+// 主题是**数据**：从 sys.inputs 拿一份配置，所有样式由它驱动。
+// 模板里不该出现任何 `if theme == "academic"` 之类的分支 —— 新增能力就加配置字段。
+// 与 markdown 走同一条 sys.inputs 通道，注入边界一致（不拼字符串）。
+#let cfg = json(bytes(sys.inputs.theme))
+
+#let body-fonts = if cfg.emoji { cfg.body.font } else {
+  cfg.body.font.filter(f => f != "Noto Color Emoji")
+}
+
+#set page(
+  paper: cfg.page.paper,
+  margin: (
+    top: cfg.page.margin_top * 1cm,
+    bottom: cfg.page.margin_bottom * 1cm,
+    x: cfg.page.margin_x * 1cm,
+  ),
 )
-#set par(justify: true, leading: 0.8em)
+#set text(font: body-fonts, size: cfg.body.size_pt * 1pt, fill: rgb(cfg.body.color), lang: "zh")
+#set par(justify: cfg.body.justify, leading: cfg.body.leading_em * 1em)
+
+#show heading: it => {
+  let lvl = it.level
+  let scale = cfg.heading.size_scale - (lvl - 1) * cfg.heading.scale_step
+  let scale = calc.max(scale, 1.0)
+  block(
+    above: cfg.heading.space_above_em * 1em,
+    below: cfg.heading.space_below_em * 1em,
+  )[
+    #set text(
+      font: cfg.heading.font,
+      size: cfg.body.size_pt * scale * 1pt,
+      weight: cfg.heading.weight,
+      fill: rgb(cfg.heading.color),
+    )
+    #it.body
+    #if lvl == 1 and cfg.heading.rule_under_h1 {
+      v(0.3em)
+      line(length: 100%, stroke: 0.5pt + rgb(cfg.heading.color))
+    }
+  ]
+}
+
+#show raw: set text(font: cfg.code.font, size: cfg.code.size_pt * 1pt)
+#show raw.where(block: true): it => {
+  if cfg.code.background == "" { it } else {
+    block(
+      width: 100%,
+      fill: rgb(cfg.code.background),
+      radius: cfg.code.radius_pt * 1pt,
+      inset: 0.7em,
+      it,
+    )
+  }
+}
+
+// 表格风格三选一，同样由配置决定
+#let table-stroke = if cfg.table == "Grid" {
+  0.5pt + rgb("#d0d7de")
+} else if cfg.table == "Booktabs" {
+  (x, y) => (
+    top: if y == 0 { 1.2pt } else if y == 1 { 0.6pt } else { 0pt },
+    bottom: 0pt,
+  )
+} else {
+  (x, y) => (top: if y == 1 { 0.6pt } else { 0pt }, bottom: 0pt)
+}
+#set table(stroke: table-stroke, inset: 0.5em)
+#show table: set text(size: (cfg.body.size_pt - 1) * 1pt)
 
 #cmarker.render(sys.inputs.md, math: mitex)
-"#;
+"##;
 
 /// 字体只加载一次。三份缺一不可：
 /// - Noto Serif SC **Regular（静态字重）** —— 中文正文。typst crate **不会自动扫系统字体**
@@ -73,9 +136,13 @@ fn engine() -> TypstEngine<typst_as_lib::TypstTemplateMainFile> {
         .build()
 }
 
-fn compile(markdown: &str) -> Result<PagedDocument, String> {
+/// **唯一**的编译入口：预览 SVG 与导出 PDF 都走这里，主题配置在这里应用一次。
+/// 单引擎的意义就在这 —— 配置不会「预览应用一遍、导出再应用一遍」而对不上。
+fn compile(markdown: &str, theme: &crate::theme::Theme) -> Result<PagedDocument, String> {
+    let theme_json = serde_json::to_string(theme).map_err(|e| e.to_string())?;
     let mut inputs = Dict::new();
     inputs.insert("md".into(), markdown.into_value());
+    inputs.insert("theme".into(), theme_json.into_value());
 
     engine()
         .compile_with_input(inputs)
@@ -84,14 +151,14 @@ fn compile(markdown: &str) -> Result<PagedDocument, String> {
 }
 
 /// 预览：每页一份 SVG 字符串。
-pub fn render_svg_pages(markdown: &str) -> Result<Vec<String>, String> {
-    let doc = compile(markdown)?;
+pub fn render_svg_pages(markdown: &str, theme: &crate::theme::Theme) -> Result<Vec<String>, String> {
+    let doc = compile(markdown, theme)?;
     let opts = typst_svg::SvgOptions::default();
     Ok(doc.pages().iter().map(|p| typst_svg::svg(p, &opts)).collect())
 }
 
 /// 导出：PDF 字节。与预览同一条编译路径，所以所见即所得。
-pub fn render_pdf(markdown: &str) -> Result<Vec<u8>, String> {
-    let doc = compile(markdown)?;
+pub fn render_pdf(markdown: &str, theme: &crate::theme::Theme) -> Result<Vec<u8>, String> {
+    let doc = compile(markdown, theme)?;
     typst_pdf::pdf(&doc, &Default::default()).map_err(|e| format!("{e:?}"))
 }

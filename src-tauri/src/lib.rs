@@ -1,3 +1,4 @@
+mod theme;
 mod doc_state;
 mod file_safety;
 mod render;
@@ -53,10 +54,22 @@ fn status_of(doc: &Document) -> DocStatus {
     }
 }
 
+/// 列出内置主题。主题是数据，前端只是把它渲染成一个下拉框 ——
+/// 将来「逐项自定义」也只是把这份数据做成可编辑表单，渲染路径不用动。
 #[tauri::command]
-fn render_preview(markdown: String, first: usize, count: usize) -> Result<Preview, String> {
+fn list_themes() -> Vec<theme::Theme> {
+    theme::presets()
+}
+
+#[tauri::command]
+fn render_preview(
+    markdown: String,
+    theme_id: String,
+    first: usize,
+    count: usize,
+) -> Result<Preview, String> {
     let t = std::time::Instant::now();
-    let all = render::render_svg_pages(&markdown)?;
+    let all = render::render_svg_pages(&markdown, &theme::by_id(&theme_id))?;
     let compile_ms = t.elapsed().as_millis() as u64;
     let total = all.len();
     let first = first.min(total.saturating_sub(1));
@@ -119,9 +132,10 @@ fn force_quit(app: tauri::AppHandle, store: tauri::State<'_, DocStore>) {
 }
 
 #[tauri::command]
-fn export_pdf(markdown: String, path: String) -> Result<u64, String> {
-    // 与预览同一条编译路径 —— 「所见即所得」是结构上同源，不是靠对齐两个引擎。
-    let pdf = render::render_pdf(&markdown)?;
+fn export_pdf(markdown: String, theme_id: String, path: String) -> Result<u64, String> {
+    // 与预览同一条编译路径、同一份主题配置 —— 「所见即所得」是结构上同源，
+    // 不是靠「预览应用一遍样式、导出再应用一遍」去对齐。
+    let pdf = render::render_pdf(&markdown, &theme::by_id(&theme_id))?;
     let len = pdf.len() as u64;
     std::fs::write(&path, pdf).map_err(|e| format!("写入失败: {e}"))?;
     Ok(len)
@@ -214,6 +228,7 @@ pub fn run() {
         .manage(DocStore::default())
         .invoke_handler(tauri::generate_handler![
             render_preview,
+            list_themes,
             update_content,
             open_file,
             save_file,
@@ -247,3 +262,4 @@ pub fn run() {
 }
 
 pub use render::{render_pdf, render_svg_pages};
+pub use theme::by_id as theme_by_id;
