@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 公证强制要求 hardened runtime（Tauri 的 macOS.hardenedRuntime 默认已是 true）。
+         hardened runtime 会默认禁掉一些能力，需要用到的必须在这里显式声明。
+
+         WebKit 的 JavaScriptCore 需要 JIT。Marktype 的前端（CodeMirror + SVG 预览）
+         跑在 WKWebView 里，没有它 webview 起不来。 -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+
+    <!-- 刻意不声明的：
+         · com.apple.security.network.client —— 本 app 不联网。引擎/字体/包全部编译进
+           二进制，运行时不读外部文件也不发请求（见 scripts/clean-machine-test.sh）。
+           不声明网络权限，等于把「零环境、不联网」这条从承诺变成系统强制。
+         · com.apple.security.app-sandbox —— App Store 外分发不需要沙盒；而且沙盒会挡住
+           用户「打开任意路径的 .md 并存回去」这个核心用法。
+         · com.apple.security.cs.disable-library-validation —— 没有加载未签名动态库
+           （otool -L 全部是 /usr/lib 与 /System）。 -->
+</dict>
+</plist>
