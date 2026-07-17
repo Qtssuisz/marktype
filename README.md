@@ -134,7 +134,12 @@ npm run tauri build -- --target aarch64-apple-darwin
 
 ```bash
 npm run tauri dev
+npm test                 # Rust 侧全部测试
+npm run bench            # 渲染延迟基准（17 页文档全量重编 ~88ms）
 ```
+
+`bench` 是 `PAGE_WINDOW` 那个设计决策的来源：编译只要 88ms，但 17 页的 SVG 总量 4.6MB，
+真正会卡的是把它整个塞过 IPC 再让 WebView 解析 DOM。改动预览窗口大小前先跑一遍。
 
 ## 发布流程（维护者）
 

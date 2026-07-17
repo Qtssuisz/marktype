@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml --lib",
+    "bench": "cargo run --manifest-path src-tauri/Cargo.toml --release --example bench"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.4",

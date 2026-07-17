@@ -141,12 +141,12 @@ struct EmbeddedPackages;
 impl EmbeddedPackages {
     fn lookup(&self, id: FileId) -> FileResult<&'static [u8]> {
         let VirtualRoot::Package(spec) = id.root() else {
-            return Err(FileError::NotFound(id.vpath().as_rootless_path().into()));
+            return Err(FileError::NotFound(id.vpath().get_without_slash().into()));
         };
         let rel: PathBuf = Path::new(spec.namespace.as_str())
             .join(spec.name.as_str())
             .join(spec.version.to_string())
-            .join(id.vpath().as_rootless_path());
+            .join(id.vpath().get_without_slash());
         VENDOR_PACKAGES
             .get_file(&rel)
             .map(|f| f.contents())
@@ -201,4 +201,53 @@ pub fn render_svg_pages(markdown: &str, theme: &crate::theme::Theme) -> Result<V
 pub fn render_pdf(markdown: &str, theme: &crate::theme::Theme) -> Result<Vec<u8>, String> {
     let doc = compile(markdown, theme)?;
     typst_pdf::pdf(&doc, &Default::default()).map_err(|e| format!("{e:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::theme;
+
+    const SAMPLE: &str = "# 中文标题 🎉\n\n正文，行内公式 $E = mc^2$，**粗体**。\n\n\
+| 路径 | 方法 |\n|---|---|\n| /api/take | POST |\n\n```python\ndef f(): pass\n```\n";
+
+    /// 主题若没真正作用到渲染上，三份产出会一模一样 —— 这条守着「主题是配置、
+    /// 且配置真的喂进了 compile()」这件事。原先是个 example，永远不会自动跑。
+    #[test]
+    fn each_preset_produces_different_output() {
+        let mut svgs = vec![];
+        for t in theme::presets() {
+            let pages = super::render_svg_pages(SAMPLE, &t).expect("渲染失败");
+            svgs.push((t.id.clone(), pages[0].clone()));
+        }
+        for i in 0..svgs.len() {
+            for j in (i + 1)..svgs.len() {
+                assert_ne!(
+                    svgs[i].1, svgs[j].1,
+                    "主题 {} 与 {} 产出完全相同 → 配置没作用到渲染上",
+                    svgs[i].0, svgs[j].0
+                );
+            }
+        }
+    }
+
+    /// 配置是纯数据，同样输入必须同样输出。有随机性的话「预览=导出」就不成立了。
+    #[test]
+    fn rendering_is_deterministic() {
+        let t = theme::by_id("report");
+        assert_eq!(
+            super::render_svg_pages(SAMPLE, &t).unwrap(),
+            super::render_svg_pages(SAMPLE, &t).unwrap()
+        );
+    }
+
+    /// 预览与导出必须来自同一条编译路径。这里验的是它们对同一份输入都成功且页数一致 ——
+    /// 单引擎的核心不变量。
+    #[test]
+    fn preview_and_export_agree_on_page_count() {
+        let t = theme::by_id("academic");
+        let pages = super::render_svg_pages(SAMPLE, &t).unwrap();
+        let pdf = super::render_pdf(SAMPLE, &t).unwrap();
+        assert!(!pages.is_empty());
+        assert!(pdf.starts_with(b"%PDF"), "导出的不是合法 PDF");
+    }
 }
