@@ -9,8 +9,14 @@ use std::sync::OnceLock;
 use typst::foundations::{Dict, IntoValue};
 use typst_layout::PagedDocument;
 use typst_as_lib::TypstEngine;
-use typst_as_lib::cached_file_resolver::IntoCachedFileResolver;
-use typst_as_lib::file_resolver::FileSystemResolver;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
+use include_dir::{include_dir, Dir};
+use typst::diag::{FileError, FileResult};
+use typst::foundations::Bytes;
+use typst_as_lib::file_resolver::FileResolver;
+use typst_syntax::{FileId, Source, VirtualRoot};
 
 /// 包裹用户 markdown 的 Typst 模板。
 ///
@@ -116,9 +122,48 @@ fn fonts() -> &'static Vec<Vec<u8>> {
     })
 }
 
-fn vendor_packages_root() -> std::path::PathBuf {
-    // 打包后资源在 bundle 里；开发时用源码树。真正接 Tauri 资源目录留到 M2。
-    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vendor/packages")
+/// vendor 的 @preview 包（cmarker / mitex），整个目录树在编译期嵌进二进制。
+///
+/// ⚠️ **不能用运行时路径。** 之前这里是 `env!("CARGO_MANIFEST_DIR").join("vendor/packages")`，
+/// 那会把**构建机的绝对路径**烤进产物；收件人机器上没这个路径，于是每一次渲染都报
+/// `file not found (searched at /Users/<构建者>/...)` —— app 完全是死的，而「零环境、
+/// 下载即用」正是本产品的核心卖点。
+///
+/// 这个 bug 在开发机上**永远碰不到**（路径就在那儿），只有干净机器测试才暴露得出来。
+/// 实测记录：把 vendor/packages 挪走 + 清空 typst 缓存 + 净化 PATH 后跑已编好的二进制，
+/// 报错信息里赫然是构建者的家目录路径。
+static VENDOR_PACKAGES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/vendor/packages");
+
+/// 从嵌入的目录树里解析 @preview 包。路径规则照抄 typst-as-lib 的 FileSystemResolver：
+/// `{namespace}/{name}/{version}/{包内相对路径}`。
+struct EmbeddedPackages;
+
+impl EmbeddedPackages {
+    fn lookup(&self, id: FileId) -> FileResult<&'static [u8]> {
+        let VirtualRoot::Package(spec) = id.root() else {
+            return Err(FileError::NotFound(id.vpath().as_rootless_path().into()));
+        };
+        let rel: PathBuf = Path::new(spec.namespace.as_str())
+            .join(spec.name.as_str())
+            .join(spec.version.to_string())
+            .join(id.vpath().as_rootless_path());
+        VENDOR_PACKAGES
+            .get_file(&rel)
+            .map(|f| f.contents())
+            .ok_or_else(|| FileError::NotFound(rel))
+    }
+}
+
+impl FileResolver for EmbeddedPackages {
+    fn resolve_binary(&self, id: FileId) -> FileResult<Cow<'_, Bytes>> {
+        Ok(Cow::Owned(Bytes::new(self.lookup(id)?.to_vec())))
+    }
+
+    fn resolve_source(&self, id: FileId) -> FileResult<Cow<'_, Source>> {
+        let bytes = self.lookup(id)?;
+        let text = std::str::from_utf8(bytes).map_err(|_| FileError::InvalidUtf8)?;
+        Ok(Cow::Owned(Source::new(id, text.to_owned())))
+    }
 }
 
 fn engine() -> TypstEngine<typst_as_lib::TypstTemplateMainFile> {
@@ -126,13 +171,8 @@ fn engine() -> TypstEngine<typst_as_lib::TypstTemplateMainFile> {
         .main_file(TEMPLATE)
         .fonts(fonts().clone())
         // 本地 vendor 解析 @preview 包，不联网
-        // local_package_root 才是 @preview 包的解析根；只传 new(root) 的话它会回退到
-        // ~/Library/Application Support/typst/packages 并去联网下载。
-        .add_file_resolver(
-            FileSystemResolver::new(vendor_packages_root())
-                .local_package_root(vendor_packages_root())
-                .into_cached(),
-        )
+        // 包从二进制内存里解析，不碰文件系统、不联网
+        .add_file_resolver(EmbeddedPackages)
         .build()
 }
 

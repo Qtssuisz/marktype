@@ -76,6 +76,14 @@ Markdown ──cmarker──▶ Typst ──▶ 页级预览
 8. **一旦自建菜单，默认编辑菜单就没了** —— webview 里的 ⌘C/⌘V/⌘Z 会全部失效。必须手工把 undo/redo/cut/copy/paste/select_all 补回来。
 9. **不能在退出回调里弹原生对话框**。踩了两次：(a) 回调里直接 `dialog().show()` → 框根本不显示，回调却立刻以 `confirmed=true` 触发 → 「拦截」变成**静默丢弃**，比不拦更糟；(b) 改成开线程 + `blocking_show()` → 框仍不显示，进程被拦住但用户什么也看不到，⌘Q 像是坏了。原因：rfd 要在主线程 present NSAlert，从后台线程调会派发回主线程等待，而主线程此刻正卡在退出流程里。**正解：Rust 只做「拦下 + 发事件」，由 webview 弹确认，用户点了再调 `force_quit`。**
 
+## 零环境是怎么保证的（以及怎么验证）
+
+引擎（typst crate）、字体、@preview 包（cmarker/mitex）**全部编译进二进制**，运行时不读任何外部文件、不联网。收件人不需要装 pandoc / TeX / Typst / 字体。
+
+**发布前必跑** `./scripts/clean-machine-test.sh`：它把 `vendor/` 整个挪走、清掉 typst 缓存、用净化过的 PATH（没有 pandoc/typst/xelatex）跑构建产物，并检查动态库依赖里没有非系统路径。
+
+这不是形式主义 —— 它抓住过一个真实的发布阻塞 bug：包原本用 `env!("CARGO_MANIFEST_DIR")` 解析，**把构建机的绝对路径烤进了产物**，收件人机器上每次渲染都报 `file not found (searched at /Users/<构建者>/...)`，app 完全是死的。这个 bug 在开发机上**永远碰不到**（路径就在那儿），只有干净机器测试才暴露得出来。
+
 ## 主题是数据，不是模板
 
 三个内置主题（学术 / 报告 / 简洁）**不是三份硬编码模板，而是同一套样式配置结构的三组取值**（`src-tauri/src/theme.rs` 的 `Theme`）。配置经 `sys.inputs` 以 JSON 进 Typst，模板里没有任何 `if theme == "academic"` 之类的分支。

@@ -5,7 +5,7 @@ fn main() {
 ```python\ndef hello(): print(\"你好\")\n```\n";
 
     let t0 = std::time::Instant::now();
-    match marktype_lib::render_svg_pages(md) {
+    match marktype_lib::render_svg_pages(md, &marktype_lib::theme_by_id("academic")) {
         Ok(pages) => {
             println!("✓ SVG {} 页，首页 {} bytes，耗时 {:?}", pages.len(), pages[0].len(), t0.elapsed());
             std::fs::write("/tmp/mt_page1.svg", &pages[0]).ok();
@@ -13,7 +13,7 @@ fn main() {
         Err(e) => { eprintln!("✗ SVG 失败: {e}"); std::process::exit(1); }
     }
     let t1 = std::time::Instant::now();
-    match marktype_lib::render_pdf(md) {
+    match marktype_lib::render_pdf(md, &marktype_lib::theme_by_id("academic")) {
         Ok(pdf) => {
             println!("✓ PDF {} bytes，耗时 {:?}", pdf.len(), t1.elapsed());
             std::fs::write("/tmp/mt_out.pdf", &pdf).ok();

@@ -5,7 +5,7 @@ fn main() {
 
     // 冷启动（含字体解析）
     let t = std::time::Instant::now();
-    let pages = marktype_lib::render_svg_pages(&md).expect("首次渲染失败");
+    let pages = marktype_lib::render_svg_pages(&md, &marktype_lib::theme_by_id("academic")).expect("首次渲染失败");
     println!("冷启动首次渲染: {:?}  → {} 页", t.elapsed(), pages.len());
 
     // 模拟「改一个字」：每次在末尾追加一个字符后重编
@@ -13,7 +13,7 @@ fn main() {
     for i in 0..5 {
         let edited = format!("{md}\n\n改动第 {i} 次。");
         let t = std::time::Instant::now();
-        let p = marktype_lib::render_svg_pages(&edited).expect("增量渲染失败");
+        let p = marktype_lib::render_svg_pages(&edited, &marktype_lib::theme_by_id("academic")).expect("增量渲染失败");
         let d = t.elapsed();
         times.push(d);
         println!("  改一个字 #{i}: {:?}  ({} 页, 总 SVG {} KB)",

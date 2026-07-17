@@ -32,3 +32,7 @@ typst-layout = "0.15"
 typst-as-lib = { version = "0.16", features = ["packages"] }
 # 数学字体（New Computer Modern Math）来自这里。不喂 → 公式全豆腐块 □=□□²。
 typst-assets = { version = "0.15", features = ["fonts"] }
+typst-syntax = "0.15"
+# @preview 包整个目录树嵌进二进制。用运行时路径的话，构建机的绝对路径会被烤进产物，
+# 收件人机器上那个路径不存在 → 每次渲染都失败。实测过，见 render.rs 的说明。
+include_dir = "0.7"
