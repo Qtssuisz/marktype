@@ -2,7 +2,10 @@
 
 **把 AI 生成的 Markdown 变成一份体面的 PDF。所见即所得、分页不翻车、下载即用、中文优先。**
 
-> 状态：早期开发中（M0 技术验证已通过，见下）。还不能用。
+![Marktype](docs/screenshot.png)
+
+> **状态**：核心链路已跑通（粘 md → 页级预览 → 导出 PDF），但**还没正式发布** ——
+> 签名/公证待 Apple Developer 账号，暂无可下载的 Release。想试的话见下面「自己构建」。
 
 ---
 
@@ -101,6 +104,49 @@ Markdown ──cmarker──▶ Typst ──▶ 页级预览
 CJK 字体**没法按文档 subset** —— 通用工具里任何文档都可能用到任何汉字，不像拉丁字体可以只留用到的字形。所以「10–20MB」对内置中文字体的方案本就不现实。可行路径（M3 再碰）：换本身更小的中文字体（如霞鹜文楷正文版），或内置常用字子集（GB2312 覆盖 99% 日常）+ 缺字回退系统字体。
 
 现实目标：**几十 MB 量级**。对比 pandoc 180MB + MacTeX 9.4GB，这已经是决定性胜利。
+
+## 安装
+
+**要求**：macOS 11+ · Apple Silicon（arm64）
+
+> v1 只出 arm64。手上没有 Intel Mac，不发未经验证的切片 —— universal 与 Windows/Linux
+> 等有机器做完整验证时再作为单独一轮补上，不出半拉子产物。
+
+### 从 Release 下载（尚未提供）
+
+签名与公证待 Apple Developer 账号就绪。届时会提供**已公证的 DMG**：拖进 Applications，
+双击即开，不需要绕 Gatekeeper。
+
+### 自己构建
+
+```bash
+git clone <repo> && cd Marktype
+npm install
+npm run tauri build -- --target aarch64-apple-darwin
+# 产物：src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
+```
+
+自己构建的产物是 ad-hoc 签名的，macOS 会拦。打开方式：**系统设置 → 隐私与安全性 →
+（下方会出现「已阻止 Marktype」）→ 仍要打开**。
+> macOS 15 起，「右键 → 打开」这条老路已经被移除，只能走系统设置。
+
+开发模式：
+
+```bash
+npm run tauri dev
+```
+
+## 发布流程（维护者）
+
+```bash
+./scripts/clean-machine-test.sh      # 「零环境」验证，发布前必跑
+./scripts/release-macos.sh --dry-run # 检查签名/公证凭证是否齐全
+./scripts/release-macos.sh           # 凭证就位后：构建 + 签名 + 公证 + staple
+```
+
+签名需要 **Developer ID Application** 证书（App Store 外分发用，不是 Apple Distribution）。
+凭证走环境变量，`--dry-run` 会列出缺哪些。**缺凭证时脚本明确拒绝出货**，不会静默退化成
+ad-hoc —— 那样只会产出一个「看起来构建成功、用户却打不开」的 DMG。
 
 ## License
 
