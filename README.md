@@ -70,6 +70,12 @@ Markdown ──cmarker──▶ Typst ──▶ 页级预览
 
 **注入安全边界**：markdown 经 `sys.inputs` 传进 Typst，**不是拼进源码字符串**。拼字符串的话用户正文里一个 `"` 或 `\` 就能把编译搞炸（或更糟：注入 Typst 代码）。
 
+### Tauri 侧的坑（退出拦截，全是实测踩出来的）
+
+7. **⌘Q 不走 `ExitRequested`，也不走 `CloseRequested`**。Tauri 在 macOS 上默认装的菜单里 Quit 是 `PredefinedMenuItem::quit()`，直接调 NSApplication terminate，**两个 handler 一个都不触发**（实测：两处打日志，⌘Q 后一行都没有，进程直接没了）。必须自建菜单、用自定义 `MenuItem` 走 `on_menu_event` 才抢得到。
+8. **一旦自建菜单，默认编辑菜单就没了** —— webview 里的 ⌘C/⌘V/⌘Z 会全部失效。必须手工把 undo/redo/cut/copy/paste/select_all 补回来。
+9. **不能在退出回调里弹原生对话框**。踩了两次：(a) 回调里直接 `dialog().show()` → 框根本不显示，回调却立刻以 `confirmed=true` 触发 → 「拦截」变成**静默丢弃**，比不拦更糟；(b) 改成开线程 + `blocking_show()` → 框仍不显示，进程被拦住但用户什么也看不到，⌘Q 像是坏了。原因：rfd 要在主线程 present NSAlert，从后台线程调会派发回主线程等待，而主线程此刻正卡在退出流程里。**正解：Rust 只做「拦下 + 发事件」，由 webview 弹确认，用户点了再调 `force_quit`。**
+
 ## 体积
 
 当前二进制约 115MB，其中 **58MB 是内置字体**（CJK Regular/Bold 各 24MB + Noto Color Emoji 10MB）。
