@@ -120,7 +120,7 @@ CJK 字体**没法按文档 subset** —— 通用工具里任何文档都可能
 ### 自己构建
 
 ```bash
-git clone <repo> && cd Marktype
+git clone https://github.com/Qtssuisz/marktype.git && cd marktype
 npm install
 npm run tauri build -- --target aarch64-apple-darwin
 # 产物：src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
